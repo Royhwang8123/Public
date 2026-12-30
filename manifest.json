@@ -1,0 +1,17 @@
+{
+  "name": "녹음 분석 노트",
+  "short_name": "녹음노트",
+  "description": "녹음 후 텍스트 변환 · 오타교정 · 문맥보정 · 요약 · 핵심정리",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F6F7F9",
+  "theme_color": "#111214",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

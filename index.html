@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>녹음 분석 노트</title>
+<style>
+:root {
+  --bg: #F6F7F9; --card: #FFFFFF; --fill: #F0F2F5;
+  --text: #111214; --quiet: #6B7078; --key: #111214; --on-key: #FFFFFF;
+  --red: #D92D20; --amber: #B54708; --green: #067647;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101114; --card: #1B1D22; --fill: rgba(255,255,255,.08);
+    --text: #F4F5F7; --quiet: #B6BAC4; --key: #F4F5F7; --on-key: #111214;
+    --red: #F97066; --amber: #FDB022; --green: #32D583;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+  line-height: 1.5;
+}
+.wrap { max-width: 960px; margin: 0 auto; padding: 18px 16px 48px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+h1 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
+.sub { margin: 2px 0 0; font-size: 13px; color: var(--quiet); }
+.card { background: var(--card); border-radius: 20px; padding: 18px; margin-bottom: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn {
+  appearance: none; border: 0; border-radius: 999px; min-height: 44px; padding: 0 18px;
+  font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.btn-key { background: var(--key); color: var(--on-key); }
+.btn-fill { background: var(--fill); color: var(--text); }
+.btn-red { background: var(--red); color: #fff; }
+.input, .textarea, .select {
+  width: 100%; border: 0; border-radius: 12px; background: var(--fill); color: var(--text);
+  font-family: inherit; font-size: 14px; padding: 11px 13px; outline: none;
+}
+.textarea { min-height: 110px; resize: vertical; }
+.grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 760px) { .grid { grid-template-columns: 320px 1fr; align-items: start; } }
+.note-btn {
+  width: 100%; text-align: left; border: 0; background: var(--card); color: var(--text);
+  border-radius: 18px; padding: 14px 16px; cursor: pointer; margin-bottom: 10px;
+}
+.note-btn.active { box-shadow: 0 0 0 2px var(--key); }
+.tabs { display: flex; gap: 6px; background: var(--fill); padding: 4px; border-radius: 12px; margin: 12px 0; overflow-x: auto; }
+.tab {
+  flex: 1; border: 0; background: transparent; color: var(--quiet); min-height: 36px;
+  border-radius: 9px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; padding: 0 10px;
+}
+.tab.active { background: var(--card); color: var(--text); }
+.box { background: var(--fill); border-radius: 12px; padding: 14px; white-space: pre-wrap; font-size: 14px; margin-bottom: 10px; }
+.status { font-size: 13px; color: var(--quiet); margin-top: 8px; }
+.small { font-size: 12px; color: var(--quiet); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>🎙️ 녹음 분석 노트</h1>
+      <p class="sub">녹음 · 오타교정 · 문맥보정 · 요약 · 핵심정리 (폰·태블릿·PC 공용)</p>
+    </div>
+    <button class="btn btn-fill" id="settingsToggle">API 설정</button>
+  </div>
+
+  <div class="card" id="settingsBox" style="display:none">
+    <p class="small" style="margin-top:0">AI 정밀 분석을 쓰려면 OpenAI API 키를 입력하세요. 키는 이 기기 브라우저에만 저장됩니다. (키 없이도 실시간 한국어 받아쓰기와 기본 오타 교정은 동작합니다.)</p>
+    <div class="row">
+      <input class="input" type="password" id="apiKeyInput" placeholder="sk-... (OpenAI API Key)">
+      <button class="btn btn-key" id="saveKeyBtn">저장</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:12px">
+      <button class="btn btn-key" id="recBtn">● 녹음 시작</button>
+      <label class="btn btn-fill" style="cursor:pointer">
+        음성 파일 선택 (.m4a/.mp3/.wav)
+        <input type="file" id="audioFileInput" accept="audio/*" style="display:none">
+      </label>
+      <button class="btn btn-fill" id="analyzeBtn">AI 분석 실행</button>
+    </div>
+    <input class="input" id="titleInput" placeholder="제목 (예: 양벌지구 주간 회의)" style="margin-bottom:8px">
+    <textarea class="textarea" id="rawTextInput" placeholder="녹음 중 실시간 받아쓰기가 여기에 표시되거나, 직접 텍스트를 붙여넣을 수 있습니다."></textarea>
+    <div class="status" id="statusLine">대기 중 · HTTPS 환경에서 마이크 녹음과 홈 화면 설치가 지원됩니다.</div>
+  </div>
+
+  <div class="grid">
+    <div id="listPane"></div>
+    <div class="card" id="detailPane"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var notes = JSON.parse(localStorage.getItem("voice_notes_v1") || "[]");
+  var selectedId = notes[0] ? notes[0].id : null;
+  var activeTab = "keypoints";
+  var mediaRecorder = null;
+  var audioChunks = [];
+  var audioBlob = null;
+  var recognition = null;
+
+  var apiKeyEl = document.getElementById("apiKeyInput");
+  apiKeyEl.value = localStorage.getItem("openai_api_key") || "";
+
+  document.getElementById("settingsToggle").onclick = function () {
+    var b = document.getElementById("settingsBox");
+    b.style.display = b.style.display === "none" ? "block" : "none";
+  };
+  document.getElementById("saveKeyBtn").onclick = function () {
+    localStorage.setItem("openai_api_key", apiKeyEl.value.trim());
+    document.getElementById("settingsBox").style.display = "none";
+    setStatus("API 키가 이 기기에 저장되었습니다.");
+  };
+
+  function setStatus(msg) {
+    document.getElementById("statusLine").textContent = msg;
+  }
+
+  function saveAll() {
+    localStorage.setItem("voice_notes_v1", JSON.stringify(notes));
+  }
+
+  function localAnalyze(title, text) {
+    var rules = [
+      [/문화용평/g, "모나용평"], [/남솔\s*CC/gi, "남서울CC"], [/소소캄/g, "소노캄"],
+      [/서영돈/g, "서형돈"], [/건축사업티/g, "건축사업팀"], [/몇일/g, "며칠"],
+      [/되서/g, "돼서"], [/할꺼/g, "할 거"], [/해죠/g, "해 줘"]
+    ];
+    var errors = [];
+    var corrected = text;
+    rules.forEach(function (r) {
+      if (r[0].test(text)) {
+        errors.push("교정: '" + text.match(r[0])[0] + "' → '" + r[1] + "'");
+        corrected = corrected.replace(r[0], r[1]);
+      }
+    });
+    var lines = corrected.split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    return {
+      id: "n-" + Date.now(),
+      title: title || ("녹음 노트 " + new Date().toLocaleString("ko-KR")),
+      date: new Date().toLocaleString("ko-KR"),
+      summary: lines.slice(0, 3).join(" "),
+      keyPoints: lines.slice(0, 5),
+      errors: errors.length ? errors : ["자동 규칙상 뚜렷한 오타가 발견되지 않았습니다."],
+      correctedText: corrected,
+      transcript: text
+    };
+  }
+
+  document.getElementById("recBtn").onclick = async function () {
+    var btn = this;
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder.stop();
+      if (recognition) recognition.stop();
+      btn.textContent = "● 녹음 시작";
+      btn.className = "btn btn-key";
+      setStatus("녹음 완료! 'AI 분석 실행'을 누르세요.");
+      return;
+    }
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = function (e) { if (e.data.size > 0) audioChunks.push(e.data); };
+      mediaRecorder.onstop = function () {
+        audioBlob = new Blob(audioChunks, { type: "audio/webm" });
+        stream.getTracks().forEach(function (t) { t.stop(); });
+      };
+      mediaRecorder.start();
+
+      var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SR) {
+        recognition = new SR();
+        recognition.lang = "ko-KR";
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.onresult = function (ev) {
+          var t = "";
+          for (var i = ev.resultIndex; i < ev.results.length; i++) {
+            t += ev.results[i][0].transcript + " ";
+          }
+          document.getElementById("rawTextInput").value += t;
+        };
+        recognition.start();
+      }
+      btn.textContent = "■ 녹음 중지";
+      btn.className = "btn btn-red";
+      setStatus("녹음 중... (지원 브라우저에서는 실시간 한국어 받아쓰기가 함께 동작합니다)");
+    } catch (err) {
+      setStatus("마이크 권한이 없거나 HTTPS 주소가 아닙니다: " + err.message);
+    }
+  };
+
+  document.getElementById("audioFileInput").onchange = function (e) {
+    var f = e.target.files[0];
+    if (!f) return;
+    audioBlob = f;
+    if (!document.getElementById("titleInput").value) {
+      document.getElementById("titleInput").value = f.name.replace(/\.[^.]+$/, "");
+    }
+    setStatus("파일 선택됨: " + f.name + " ('AI 분석 실행'을 누르면 OpenAI 키가 있을 때 전사까지 자동 처리됩니다)");
+  };
+
+  document.getElementById("analyzeBtn").onclick = async function () {
+    var key = (localStorage.getItem("openai_api_key") || "").trim();
+    var title = document.getElementById("titleInput").value.trim();
+    var rawText = document.getElementById("rawTextInput").value.trim();
+
+    if (key && audioBlob && !rawText) {
+      setStatus("음성 파일을 텍스트로 변환 중...");
+      try {
+        var fd = new FormData();
+        fd.append("file", audioBlob, audioBlob.name || "recording.webm");
+        fd.append("model", "whisper-1");
+        fd.append("language", "ko");
+        var trRes = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + key },
+          body: fd
+        });
+        var trJson = await trRes.json();
+        rawText = trJson.text || "";
+        document.getElementById("rawTextInput").value = rawText;
+      } catch (e) {
+        setStatus("음성 전사 실패: " + e.message);
+        return;
+      }
+    }
+
+    if (!rawText) {
+      setStatus("녹음하거나 텍스트를 입력한 뒤 분석을 실행해 주세요.");
+      return;
+    }
+
+    if (!key) {
+      var note = localAnalyze(title, rawText);
+      notes.unshift(note);
+      selectedId = note.id;
+      saveAll();
+      render();
+      setStatus("기본 분석(오타교정·문맥보정·핵심정리)으로 저장되었습니다.");
+      return;
+    }
+
+    setStatus("AI가 오타교정·문맥보정·요약·핵심정리를 작성 중...");
+    try {
+      var chatRes = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + key
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "system",
+              content: "한국어 음성 녹음 전사문을 분석하는 비서입니다. 반드시 JSON으로만 답하세요. 키: summary(문자열), keyPoints(문자열 배열), errors(문자열 배열: '원래표현 → 교정표현 (이유)' 형식), correctedText(문맥에 맞게 자연스럽게 보정한 전체 텍스트)."
+            },
+            { role: "user", content: rawText }
+          ]
+        })
+      });
+      var chatJson = await chatRes.json();
+      var parsed = JSON.parse(chatJson.choices[0].message.content);
+      var newNote = {
+        id: "n-" + Date.now(),
+        title: title || ("녹음 노트 " + new Date().toLocaleString("ko-KR")),
+        date: new Date().toLocaleString("ko-KR"),
+        summary: parsed.summary || "",
+        keyPoints: parsed.keyPoints || [],
+        errors: parsed.errors || [],
+        correctedText: parsed.correctedText || rawText,
+        transcript: rawText
+      };
+      notes.unshift(newNote);
+      selectedId = newNote.id;
+      saveAll();
+      render();
+      setStatus("AI 정밀 분석 완료 및 저장됨!");
+    } catch (e) {
+      setStatus("AI 분석 오류: " + e.message);
+    }
+  };
+
+  function esc(s) {
+    return String(s || "").replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function render() {
+    var listEl = document.getElementById("listPane");
+    if (!notes.length) {
+      listEl.innerHTML = '<div class="card small">저장된 녹음 노트가 없습니다.</div>';
+    } else {
+      listEl.innerHTML = notes.map(function (n) {
+        return '<button class="note-btn' + (n.id === selectedId ? ' active' : '') + '" data-id="' + esc(n.id) + '">' +
+          '<div style="font-weight:700;font-size:15px">' + esc(n.title) + '</div>' +
+          '<div class="small">' + esc(n.date) + '</div>' +
+        '</button>';
+      }).join("");
+    }
+    var detailEl = document.getElementById("detailPane");
+    var note = notes.find(function (n) { return n.id === selectedId; });
+    if (!note) {
+      detailEl.innerHTML = '<div class="small">노트를 선택하거나 위에서 새 녹음을 시작하세요.</div>';
+      return;
+    }
+    var body = "";
+    if (activeTab === "keypoints") body = (note.keyPoints || []).map(function (k) { return '<div class="box">' + esc(k) + '</div>'; }).join("");
+    else if (activeTab === "errors") body = (note.errors || []).map(function (e) { return '<div class="box">' + esc(e) + '</div>'; }).join("");
+    else if (activeTab === "corrected") body = '<div class="box">' + esc(note.correctedText) + '</div>';
+    else if (activeTab === "summary") body = '<div class="box">' + esc(note.summary) + '</div>';
+    else body = '<div class="box">' + esc(note.transcript) + '</div>';
+
+    detailEl.innerHTML =
+      '<div style="font-size:18px;font-weight:700">' + esc(note.title) + '</div>' +
+      '<div class="small">' + esc(note.date) + '</div>' +
+      '<div class="tabs">' +
+        '<button class="tab' + (activeTab === "keypoints" ? " active" : "") + '" data-tab="keypoints">핵심정리</button>' +
+        '<button class="tab' + (activeTab === "errors" ? " active" : "") + '" data-tab="errors">오타교정</button>' +
+        '<button class="tab' + (activeTab === "corrected" ? " active" : "") + '" data-tab="corrected">문맥보정</button>' +
+        '<button class="tab' + (activeTab === "summary" ? " active" : "") + '" data-tab="summary">요약</button>' +
+        '<button class="tab' + (activeTab === "transcript" ? " active" : "") + '" data-tab="transcript">원문</button>' +
+      '</div>' + body;
+  }
+
+  document.getElementById("listPane").onclick = function (e) {
+    var b = e.target.closest(".note-btn");
+    if (!b) return;
+    selectedId = b.getAttribute("data-id");
+    render();
+  };
+  document.getElementById("detailPane").onclick = function (e) {
+    var t = e.target.closest(".tab");
+    if (!t) return;
+    activeTab = t.getAttribute("data-tab");
+    render();
+  };
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  }
+  render();
+})();
+</script>
+</body>
+</html>
